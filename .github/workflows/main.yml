@@ -1,0 +1,87 @@
+name: Windows Cloud PC - AnyDesk (Anti-Ferrugem Otimizada)
+
+on:
+  workflow_dispatch:
+
+jobs:
+  windows-cloud:
+    name: AnyDesk Cloud PC - Anti-Ferrugem
+    runs-on: windows-latest
+    timeout-minutes: 360   # Limite máximo permitido no hosted runner
+
+    steps:
+      - name: Otimizações de Performance + Anti-Idle
+        shell: powershell
+        run: |
+          Write-Host "🚀 Aplicando otimizações de performance e anti-ferrugem..."
+
+          # Power Plan High Performance
+          powercfg /setactive 8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c
+
+          # Desabilitar serviços desnecessários
+          Stop-Service -Name "SysMain" -Force -ErrorAction SilentlyContinue
+          Set-Service -Name "SysMain" -StartupType Disabled -ErrorAction SilentlyContinue
+
+          Stop-Service -Name "WSearch" -Force -ErrorAction SilentlyContinue
+          Set-Service -Name "WSearch" -StartupType Disabled -ErrorAction SilentlyContinue
+
+          # Aumentar limites de rede (útil para FiveM com muitos jogadores)
+          netsh int ipv4 set dynamicport tcp start=1025 num=64511
+          netsh int ipv4 set dynamicport udp start=1025 num=64511
+
+          Write-Host "✅ Otimizações aplicadas com sucesso."
+
+      - name: Baixar e Instalar Dependências + AnyDesk
+        shell: powershell
+        run: |
+          Write-Host "📥 Baixando Downloads.bat..."
+          Invoke-WebRequest -Uri "https://www.dropbox.com/scl/fi/7eiczvgil84czu55dxep3/Downloads.bat?rlkey=wzdc1wxjsph2b7r0atplmdz3p&dl=1" -OutFile "Downloads.bat" -ErrorAction Stop
+
+          Write-Host "🔧 Executando Downloads.bat..."
+          cmd /c Downloads.bat
+
+          # Instalar AnyDesk via winget se não existir
+          if (-not (Test-Path "C:\Program Files (x86)\AnyDesk\AnyDesk.exe")) {
+            Write-Host "Instalando AnyDesk via winget..."
+            winget install --id AnyDeskSoftware.AnyDesk -e --accept-source-agreements --accept-package-agreements --silent
+          }
+
+      - name: Iniciar AnyDesk
+        shell: powershell
+        run: |
+          Write-Host "🔄 Iniciando AnyDesk..."
+          if (Test-Path "start.bat") {
+            cmd /c start.bat
+          } else {
+            Start-Process "C:\Program Files (x86)\AnyDesk\AnyDesk.exe" -ArgumentList "--start-service" -ErrorAction SilentlyContinue
+          }
+          Write-Host "✅ AnyDesk iniciado. Verifique o ID na tela (se aparecer)."
+
+      - name: Monitoramento Anti-Ferrugem (Loop Seguro)
+        shell: powershell
+        run: |
+          $counter = 0
+          Write-Host "🔄 Iniciando loop Anti-Ferrugem - A máquina não vai ferrugir enquanto o job estiver ativo..."
+
+          while ($true) {
+            $counter++
+            $anydesk = Get-Process -Name "AnyDesk" -ErrorAction SilentlyContinue
+
+            if (-not $anydesk) {
+              Write-Host "$(Get-Date -Format 'yyyy-MM-dd HH:mm:ss') - AnyDesk caiu! Reiniciando..."
+              if (Test-Path "start.bat") {
+                cmd /c start.bat
+              } else {
+                Start-Process "C:\Program Files (x86)\AnyDesk\AnyDesk.exe" -ArgumentList "--start-service"
+              }
+            } else {
+              Write-Host "$(Get-Date -Format 'yyyy-MM-dd HH:mm:ss') - AnyDesk OK ✓ (Ciclo $counter)"
+            }
+
+            # Keep-alive forte no log
+            if ($counter % 6 -eq 0) {
+              Write-Host "$(Get-Date -Format 'yyyy-MM-dd HH:mm:ss') - Keep-alive: Job ainda rodando (não vai ferrugir)"
+            }
+
+            Start-Sleep -Seconds 300  # 5 minutos
+          }
